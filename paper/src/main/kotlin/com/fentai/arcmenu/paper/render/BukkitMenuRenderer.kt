@@ -79,6 +79,7 @@ class BukkitMenuRenderer(
         tooltipStyle: TooltipStyle? = null,
         cursorStyle: CursorStyle? = null,
         initialAnimation: AnimationSnapshot = AnimationSnapshot(),
+        vanillaCursor: Boolean = false,
     ): MenuView {
         check(Bukkit.isPrimaryThread()) { "Display operations require the server thread" }
         val view = MenuView(player, plane)
@@ -86,7 +87,7 @@ class BukkitMenuRenderer(
             compiler.compile(menu.frontend, initialAnimation).forEach { view.draw(it, resolve, initialAnimation) }
             if (mode == MenuViewMode.BACKEND_PREVIEW) menu.backend.forEach { view.region(it) }
             if (mode == MenuViewMode.RUNTIME && tooltipStyle != null) view.enableTooltip(tooltipStyle)
-            if (mode == MenuViewMode.RUNTIME) view.configureCursor(cursorStyle)
+            if (mode == MenuViewMode.RUNTIME) view.configureCursor(cursorStyle, vanillaCursor)
             view.show()
             return view
         } catch (error: Exception) {
@@ -96,6 +97,16 @@ class BukkitMenuRenderer(
     }
 
     inner class MenuView(private val player: Player, private val plane: MenuPlane) : AutoCloseable {
+        fun setApplicationContents(components: Map<String, Component>, items: Map<String, ItemStack>) {
+            components.forEach { (id, value) ->
+                val display = texts[id] ?: return@forEach
+                if (display.text() != value) display.text(value)
+            }
+            items.forEach { (id, value) ->
+                val display = sceneDisplays[id] as? ItemDisplay ?: return@forEach
+                if (display.itemStack != value) display.setItemStack(value.clone())
+            }
+        }
         private val entities = mutableListOf<Display>()
         private val overlays = mutableMapOf<String, TextDisplay>()
         private val texts = mutableMapOf<String, TextDisplay>()
@@ -118,6 +129,7 @@ class BukkitMenuRenderer(
         private var cursorAsset: ImageAsset? = null
         private var cursorDefaultAsset: ImageAsset? = null
         private var cursorChooseAsset: ImageAsset? = null
+        private var cursorUsesVanillaFont = false
         private var tooltipLines: List<String> = emptyList()
         private var tooltipPoint: MenuPoint? = null
         private var selected: String? = null
@@ -389,7 +401,7 @@ class BukkitMenuRenderer(
             tooltipSkin = TooltipSkinHandle(asset, displays)
         }
 
-        fun configureCursor(style: CursorStyle?) {
+        fun configureCursor(style: CursorStyle?, vanilla: Boolean = cursorUsesVanillaFont) {
             cursor?.let { display ->
                 entities.remove(display)
                 displayMatrices.remove(display.entityId)
@@ -402,6 +414,18 @@ class BukkitMenuRenderer(
                 cursorChooseAsset = null
             }
             if (style == null) return
+            cursorUsesVanillaFont = vanilla
+            if (vanilla) {
+                val display = spawn(TextDisplay::class.java)
+                display.text(Component.text("+", TextColor.color(0xBCE6FF)))
+                display.backgroundColor = Color.fromARGB(0)
+                display.isDefaultBackground = false
+                display.isShadowed = true
+                cursor = display
+                updateCursor(MenuPoint(0.0, 0.0), style)
+                if (shown) player.showEntity(plugin, display)
+                return
+            }
             val asset = requireNotNull(resources.resolve(CURSOR_IMAGE_SOURCE)) {
                 "鼠标模式指针图片不存在：images$CURSOR_IMAGE_SOURCE；请放入文件后执行 /arcmenu reload all"
             }
@@ -427,6 +451,10 @@ class BukkitMenuRenderer(
 
         fun updateCursor(point: MenuPoint, style: CursorStyle, choosing: Boolean = false) {
             val display = cursor ?: return
+            if (cursorUsesVanillaFont) {
+                matrix(display, Matrix4d().translate(point.x, point.y - 2.0, style.offsetZ).scale(40.0), 1)
+                return
+            }
             val asset = (if (choosing) cursorChooseAsset else cursorDefaultAsset) ?: return
             if (cursorAsset != asset) {
                 display.text(Component.text(asset.character).font(Key.key(asset.font)))

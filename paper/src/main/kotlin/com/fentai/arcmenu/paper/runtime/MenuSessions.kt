@@ -94,6 +94,8 @@ class MenuSessions(
         var overlay: BukkitMenuRenderer.MenuView,
         var pointerMode: PointerMode,
     ) {
+        var scene: MenuDefinition? = null
+        var sceneView: BukkitMenuRenderer.MenuView? = null
         lateinit var context: ApplicationContext
         var callback: ArcMenuApplicationSession? = null
         var ticks: Long = 0
@@ -677,6 +679,7 @@ class MenuSessions(
                 MenuViewMode.RUNTIME,
                 tooltipStyle = null,
                 cursorStyle = cursorStyle,
+                vanillaCursor = runtime.registration.id.startsWith("veloria:"),
             )
             nextOverlay = createdOverlay
             val createdCapture = capture(player, nextPlane)
@@ -699,6 +702,8 @@ class MenuSessions(
             }
             previousCapture.remove()
             previousOverlay.close()
+            runtime.sceneView?.close()
+            runtime.sceneView = null
             invokeApplication(runtime, "surface") {
                 runtime.callback?.onSurfaceChanged(ArcMenuSurfaceEvent(runtime.context.surface(), false))
             }
@@ -966,6 +971,7 @@ class MenuSessions(
                 MenuViewMode.RUNTIME,
                 tooltipStyle = null,
                 cursorStyle = cursorStyle,
+                vanillaCursor = registration.id.startsWith("veloria:"),
             )
             capture = capture(player, applicationPlane)
             activeMode = pointer.begin(player, applicationPlane)
@@ -1216,6 +1222,7 @@ class MenuSessions(
         }
         removed.capture.remove()
         removed.overlay.close()
+        removed.sceneView?.close()
         runCatching {
             removed.callback?.onClose(ArcMenuApplicationCloseEvent(reason))
         }.onFailure {
@@ -1228,6 +1235,21 @@ class MenuSessions(
             ticker?.cancel()
             ticker = null
         }
+    }
+
+    internal fun presentApplication(player: Player, definition: MenuDefinition, text: Map<String, Component>,
+                                    items: Map<String, org.bukkit.inventory.ItemStack>) {
+        val runtime = applicationSessions[player.uniqueId] ?: return
+        val previous = runtime.sceneView
+        if (previous != null && runtime.scene == definition) {
+            previous.setApplicationContents(text, items)
+            return
+        }
+        val next = renderer.create(player, definition, runtime.plane, MenuViewMode.RUNTIME)
+        next.setApplicationContents(text, items)
+        runtime.scene = definition
+        runtime.sceneView = next
+        previous?.close()
     }
 
     fun closeApplications(owner: Plugin) {

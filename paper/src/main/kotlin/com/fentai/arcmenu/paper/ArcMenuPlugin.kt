@@ -9,6 +9,7 @@ import com.fentai.arcmenu.core.config.TemplateCatalog
 import com.fentai.arcmenu.core.config.LoadResult
 import com.fentai.arcmenu.paper.api.ArcMenuApiImpl
 import com.fentai.arcmenu.paper.api.ApplicationRegistry
+import com.fentai.arcmenu.paper.api.VeloriaScenes
 import com.fentai.arcmenu.paper.api.ExtensionRoutes
 import com.fentai.arcmenu.paper.input.PointerController
 import com.fentai.arcmenu.paper.input.PointerMode
@@ -66,6 +67,8 @@ class ArcMenuPlugin : JavaPlugin(), Listener {
     private lateinit var extensionRoutes: ExtensionRoutes
     private lateinit var applicationRegistry: ApplicationRegistry
     private lateinit var api: ArcMenuApiImpl
+    lateinit var veloriaScenes: VeloriaScenes
+        private set
     private lateinit var pointer: PointerController
     private lateinit var performance: PerformanceMetrics
     private lateinit var workspace: WorkspaceService
@@ -148,6 +151,7 @@ class ArcMenuPlugin : JavaPlugin(), Listener {
             this::refreshWorkspaceFiles, { MarketConfiguration.url(config) }, { MarketConfiguration.certificateSha256(config) },
             { sender, key, arguments -> reply(sender, key, *arguments) }, resourcePending = { craftEngine.workspaceRefreshPending }, templates = { templateCatalog.templates })
         api = ArcMenuApiImpl(sessions, extensionRoutes, applicationRegistry, pointer)
+        veloriaScenes = VeloriaScenes(api, sessions)
         server.servicesManager.register(ArcMenuApi::class.java, api, this, ServicePriority.Normal)
         api.registerRoute(this, "arcmenu:example-details", ArcMenuRoute { player, arguments ->
             api.open(player, "details", arguments)
