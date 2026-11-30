@@ -217,20 +217,21 @@ class BukkitMenuRenderer(
         fun updateAnimation(
             menu: MenuDefinition,
             animation: AnimationSnapshot,
+            interpolationTicks: Int = 1,
             resolve: (String) -> String = { it },
         ) {
             compiler.compile(menu.frontend, animation).forEach { primitive ->
                 val display = sceneDisplays[primitive.id] ?: return@forEach
                 when (primitive) {
-                    is Quad -> matrix(display, quadMatrix(primitive.transform, primitive.width, primitive.height), 1)
-                    is Text -> matrix(display, textMatrix(primitive), 1)
+                    is Quad -> matrix(display, quadMatrix(primitive.transform, primitive.width, primitive.height), interpolationTicks)
+                    is Text -> matrix(display, textMatrix(primitive), interpolationTicks)
                     is Image -> {
                         val source = imageValues[primitive.id] ?: resolve(primitive.node.source)
                         val asset = runCatching { resources.resolve(source) }.getOrNull() ?: return@forEach
                         images[primitive.id]?.primitive = primitive
                         matrix(display, imageMatrix(primitive, asset), 1)
                     }
-                    is Item -> matrix(display, primitive.transform, 1)
+                    is Item -> matrix(display, primitive.transform, interpolationTicks)
                     is Block -> matrix(display, Matrix4d(primitive.transform).translate(-0.5, -0.5, -0.5), 1)
                 }
             }
@@ -247,6 +248,12 @@ class BukkitMenuRenderer(
             animatedContentIds += animation.textContents.keys
             animatedOpacityIds.clear()
             animatedOpacityIds += animation.textOpacities.keys
+        }
+
+        fun colorApplicationButton(id: String, argb: Int) {
+            val display = sceneDisplays[id] as? TextDisplay ?: return
+            val color = Color.fromARGB(argb)
+            if (display.backgroundColor != color) display.backgroundColor = color
         }
 
         /**

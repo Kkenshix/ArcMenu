@@ -52,11 +52,13 @@ class VeloriaScenes internal constructor(private val api: ArcMenuApi, private va
     }
 
     fun close(player: Player) {
-        if (api.activeApplication(player)?.startsWith("veloria:") == true) api.close(player)
+        if (api.activeApplication(player)?.startsWith("veloria:") == true) sessions.closeAnimatedApplication(player)
     }
 
+    fun pulse(player: Player, buttonId: String) = sessions.pulseApplication(player, buttonId)
+
     /** Each row carries id, x, y, depth, width, height, scale and a component/item/ARGB value. */
-    fun present(player: Player, rows: List<Array<Any>>) {
+    fun present(player: Player, rows: List<Array<Any>>, transition: Boolean) {
         val elements = mutableListOf<VisualNode>()
         val labels = linkedMapOf<String, Component>()
         val items = linkedMapOf<String, ItemStack>()
@@ -64,7 +66,8 @@ class VeloriaScenes internal constructor(private val api: ArcMenuApi, private va
             val id = row[0] as String
             val position = Vec3((row[1] as Number).toDouble(), -(row[2] as Number).toDouble(), (row[3] as Number).toDouble())
             val scale = (row[6] as Number).toDouble()
-            val properties = NodeProperties(id, Transform(position))
+            val rotation = if (row.size >= 9) (row[8] as Number).toDouble() else 0.0
+            val properties = NodeProperties(id, Transform(position, Vec3(z = rotation)))
             when (val value = row[7]) {
                 is Component -> {
                     elements += TextNode(properties, "", scale * 8)
@@ -78,6 +81,6 @@ class VeloriaScenes internal constructor(private val api: ArcMenuApi, private va
                 is Int -> elements += RectangleNode(properties, (row[4] as Number).toDouble(), (row[5] as Number).toDouble(), value)
             }
         }
-        sessions.presentApplication(player, MenuDefinition("veloria-screen", canvas, elements, emptyList()), labels, items)
+        sessions.presentApplication(player, MenuDefinition("veloria-screen", canvas, elements, emptyList()), labels, items, transition)
     }
 }

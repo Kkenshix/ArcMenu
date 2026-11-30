@@ -96,6 +96,8 @@ class MenuSessions(
     ) {
         var scene: MenuDefinition? = null
         var sceneView: BukkitMenuRenderer.MenuView? = null
+        var transitionClosing: Boolean = false
+        var sceneReadyTick: Int = 0
         lateinit var context: ApplicationContext
         var callback: ArcMenuApplicationSession? = null
         var ticks: Long = 0
@@ -517,7 +519,9 @@ class MenuSessions(
     override fun close(player: Player, clearHistory: Boolean) {
         val session = sessions[player.uniqueId]
         val application = applicationSessions[player.uniqueId]
-        if (application != null) removeApplication(player, ArcMenuApplicationCloseReason.REQUESTED)
+        if (application?.registration?.id?.startsWith("veloria:") == true && !application.transitionClosing && application.sceneView != null) {
+            closeAnimatedApplication(player)
+        } else if (application != null) removeApplication(player, ArcMenuApplicationCloseReason.REQUESTED)
         else if (session != null && session.mode == MenuViewMode.RUNTIME && player.isOnline) beginClose(session)
         else removeSession(player, runCloseEvent = session?.mode == MenuViewMode.RUNTIME)
         if (clearHistory) history.remove(player.uniqueId)
@@ -827,11 +831,14 @@ class MenuSessions(
     fun activate(player: Player, button: PointerButton, shift: Boolean = player.isSneaking) {
         val application = applicationSessions[player.uniqueId]
         if (application != null) {
+            if (application.transitionClosing || plugin.server.currentTick < application.sceneReadyTick) return
             if (!acceptsActivation(application.pointerMode, button)) return
             if (application.pointerMode == PointerMode.MOUSE && !pointer.isReady(player)) return
             val now = System.nanoTime()
-            val previous = lastActivation.put(player.uniqueId, now)
-            if (previous != null && now - previous < CLICK_DEBOUNCE_NANOS) return
+            val previous = lastActivation[player.uniqueId]
+            val debounce = if (application.registration.id.startsWith("veloria:")) 40_000_000L else CLICK_DEBOUNCE_NANOS
+            if (previous != null && now - previous < debounce) return
+            lastActivation[player.uniqueId] = now
             val point = pointer.sample(player, application.plane)
             invokeApplication(application, "activate") {
                 application.callback?.onActivate(
@@ -1238,18 +1245,55 @@ class MenuSessions(
     }
 
     internal fun presentApplication(player: Player, definition: MenuDefinition, text: Map<String, Component>,
-                                    items: Map<String, org.bukkit.inventory.ItemStack>) {
+                                    items: Map<String, org.bukkit.inventory.ItemStack>, transition: Boolean) {
         val runtime = applicationSessions[player.uniqueId] ?: return
         val previous = runtime.sceneView
-        if (previous != null && runtime.scene == definition) {
+        if (!transition && previous != null && runtime.scene == definition) {
             previous.setApplicationContents(text, items)
             return
         }
-        val next = renderer.create(player, definition, runtime.plane, MenuViewMode.RUNTIME)
+        val opening = previous == null
+        val pose = AnimationSnapshot(rootTransform = Transform(Vec3(if (opening) 0.0 else 6.0, -5.0),
+            scaleX = if (opening) .93 else .98, scaleY = if (opening) .93 else .98))
+        val next = renderer.create(player, definition, runtime.plane, MenuViewMode.RUNTIME, initialAnimation = pose)
         next.setApplicationContents(text, items)
         runtime.scene = definition
         runtime.sceneView = next
+        runtime.sceneReadyTick = plugin.server.currentTick + if (opening) 6 else 5
         previous?.close()
+        plugin.server.scheduler.runTaskLater(plugin, Runnable {
+            if (runtime.active && runtime.sceneView === next) {
+                next.updateAnimation(definition, AnimationSnapshot(rootTransform = Transform(Vec3(0.0, -2.5),
+                    scaleX = .979, scaleY = .979)), interpolationTicks = 1)
+            }
+        }, 1L)
+        plugin.server.scheduler.runTaskLater(plugin, Runnable {
+            if (runtime.active && runtime.sceneView === next) {
+                next.updateAnimation(definition, AnimationSnapshot(), interpolationTicks = if (opening) 5 else 4)
+            }
+        }, 2L)
+    }
+
+    internal fun pulseApplication(player: Player, buttonId: String) {
+        val runtime = applicationSessions[player.uniqueId] ?: return
+        val view = runtime.sceneView ?: return
+        view.colorApplicationButton(buttonId, 0xF04477AC.toInt())
+        plugin.server.scheduler.runTaskLater(plugin, Runnable {
+            if (runtime.active && runtime.sceneView === view) view.colorApplicationButton(buttonId, 0xEF182E49.toInt())
+        }, 3L)
+    }
+
+    internal fun closeAnimatedApplication(player: Player) {
+        val runtime = applicationSessions[player.uniqueId] ?: return
+        val view = runtime.sceneView ?: run { close(player, true); return }
+        val menu = runtime.scene ?: run { close(player, true); return }
+        if (runtime.transitionClosing) return
+        runtime.transitionClosing = true
+        view.updateAnimation(menu, AnimationSnapshot(rootTransform = Transform(Vec3(0.0, -5.0),
+            scaleX = .93, scaleY = .93)), interpolationTicks = 4)
+        plugin.server.scheduler.runTaskLater(plugin, Runnable {
+            if (applicationSessions[player.uniqueId] === runtime) close(player, true)
+        }, 4L)
     }
 
     fun closeApplications(owner: Plugin) {

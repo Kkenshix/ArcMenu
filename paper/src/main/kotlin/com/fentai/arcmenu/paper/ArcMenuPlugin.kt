@@ -404,7 +404,7 @@ class ArcMenuPlugin : JavaPlugin(), Listener {
         return options.filter { it.startsWith(args.lastOrNull().orEmpty(), ignoreCase = true) }
     }
 
-    @EventHandler(priority = EventPriority.HIGHEST)
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     fun onSwapHand(event: PlayerSwapHandItemsEvent) {
         if (!shortcutSettings.shiftF) return
         val player = event.player
