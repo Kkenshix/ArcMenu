@@ -14,7 +14,7 @@ import java.util.function.BiConsumer
 class VeloriaScenes internal constructor(private val api: ArcMenuApi, private val sessions: MenuSessions) {
     private val pending = mutableMapOf<UUID, BiConsumer<String, Array<Any>>>()
     private val modes = mutableSetOf<Boolean>()
-    private val canvas = Canvas(450.0, 252.0, 140.0, 1.55)
+    private val canvas = Canvas(450.0, 252.0, 140.0, 1.12)
 
     fun open(owner: Plugin, player: Player, scroll: Boolean, callback: BiConsumer<String, Array<Any>>): Boolean {
         val id = if (scroll) "veloria:scroll" else "veloria:screen"
